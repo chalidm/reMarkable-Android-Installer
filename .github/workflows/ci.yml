@@ -1,0 +1,155 @@
+name: Installer
+
+on:
+  # Automatic use is deliberately tiny: pull requests run dependency review
+  # only. Native builds stay operator-dispatched, and release signing remains
+  # local/offline so GitHub never holds both threshold private keys.
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Native installer platform to smoke-test
+        required: true
+        default: linux
+        type: choice
+        options:
+          - linux
+          - macos
+          - windows
+          - all
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    if: inputs.platform == 'linux' || inputs.platform == 'all'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b # 1.95.0
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: registry-only-v1
+          cache-targets: false
+          workspaces: |
+            .
+            src-tauri
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+      - run: make verify
+      - name: Audit locked Rust dependencies
+        run: |
+          cargo install cargo-audit --version "=0.22.2" --locked
+          shared_rsa_graph="$(cargo tree --locked --manifest-path Cargo.toml --target all -i rsa --prefix none 2>/dev/null)"
+          tauri_rsa_graph="$(cargo tree --locked --manifest-path src-tauri/Cargo.toml --target all -i rsa --prefix none 2>/dev/null)"
+          test -z "$shared_rsa_graph"
+          test -z "$tauri_rsa_graph"
+          cargo audit --ignore RUSTSEC-2023-0071 --file Cargo.lock
+          cargo audit --ignore RUSTSEC-2023-0071 --file src-tauri/Cargo.lock
+      - name: Build smoke bundles
+        env:
+          RM_INSTALLER_BUILD_CONFIG: config/installer-build.example.json
+        run: |
+          cargo install cargo-about --version "=0.8.4" --locked
+          cargo install tauri-cli --version "=2.11.4" --locked
+          ./scripts/build-linux-installer.sh --smoke
+
+  macos:
+    if: inputs.platform == 'macos' || inputs.platform == 'all'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b # 1.95.0
+        with:
+          components: rustfmt, clippy
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: registry-only-v1
+          cache-targets: false
+          workspaces: |
+            .
+            src-tauri
+      - name: Test shared safety layers
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+          node ui/tests/logic.test.cjs
+          node ui/tests/contracts.test.cjs
+      - name: Build ad-hoc-signed smoke bundle
+        env:
+          RM_INSTALLER_BUILD_CONFIG: config/installer-build.example.json
+        run: |
+          cargo install cargo-about --version "=0.8.4" --locked
+          cargo install tauri-cli --version "=2.11.4" --locked
+          ./scripts/build-macos-installer.sh --smoke
+
+  windows:
+    if: inputs.platform == 'windows' || inputs.platform == 'all'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b # 1.95.0
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: registry-only-v1
+          cache-targets: false
+          workspaces: |
+            .
+            src-tauri
+      - name: Test shared installer layers
+        shell: pwsh
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
+          node --check ui/app.js
+          node ui/tests/logic.test.cjs
+          node ui/tests/contracts.test.cjs
+          $null = [scriptblock]::Create((Get-Content scripts/build-windows-portable.ps1 -Raw))
+      - name: Test Windows notice packaging
+        shell: pwsh
+        run: ./scripts/tests/test-windows-notices.ps1
+      - name: Build unsigned portable smoke executable
+        shell: pwsh
+        working-directory: src-tauri
+        env:
+          RM_INSTALLER_BUILD_ID: ${{ github.sha }}
+          RM_INSTALLER_BUILD_CONFIG: ../config/installer-build.example.json
+        run: |
+          cargo install cargo-about --version "=0.8.4" --locked
+          if ($LASTEXITCODE -ne 0) { throw "Could not install cargo-about." }
+          cargo install tauri-cli --version "=2.11.4" --locked
+          if ($LASTEXITCODE -ne 0) { throw "Could not install tauri-cli." }
+          cargo tauri build --no-bundle -- --locked
+          if ($LASTEXITCODE -ne 0) { throw "The Windows smoke build failed." }
+          ../scripts/package-windows-notices.ps1 -OutputDirectory target/release/portable
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: high
+          deny-licenses: AGPL-1.0-only, AGPL-3.0-only, SSPL-1.0

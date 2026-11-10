@@ -1,0 +1,25 @@
+# Rust build output. Cargo.lock is deliberately NOT ignored: these are binary
+# products and this workspace pins everything it ships.
+target/
+/src-tauri/gen/
+RUST-THIRD-PARTY-LICENSES.html
+# Downloaded images and slot backups made by the app during development
+/dist/
+/installer-cache/
+/installer-backups/
+/installer-state/
+/installer-logs/
+/.release-private/
+/config/installer-build.json
+*.pem
+*.der
+*.key
+*.pk8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.log
+.DS_Store
+.idea/
+.vscode/

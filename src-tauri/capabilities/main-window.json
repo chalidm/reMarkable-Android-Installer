@@ -1,0 +1,33 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window-events",
+  "description": "Allow the main installer window to receive backend progress events.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-connect",
+    "allow-forget-tablet-host-key",
+    "allow-refresh-facts",
+    "allow-load-releases",
+    "allow-open-corresponding-source",
+    "allow-open-project-link",
+    "allow-pick-backup-dir",
+    "allow-pick-restore-set",
+    "allow-pending-recovery",
+    "allow-open-active-log",
+    "allow-installer-build-identity",
+    "allow-host-power-environment",
+    "allow-export-diagnostic-log",
+    "allow-current-progress",
+    "allow-recovery-review-status",
+    "allow-report-progress-listener-failure",
+    "allow-preflight",
+    "allow-build-install-plan",
+    "allow-build-boot-plan",
+    "allow-build-update-plan",
+    "allow-build-recovery-plan",
+    "allow-restart-stock-for-recovery",
+    "allow-run-plan"
+  ]
+}

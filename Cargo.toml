@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+# src-tauri is deliberately not a member: it needs the platform webview stack
+# (WebView2 on Windows, webkit2gtk on Linux) and would break `cargo test` for
+# the layers that must stay buildable everywhere. It has its own lockfile.
+members = ["core", "runtime", "cli", "release-tool"]
+exclude = ["src-tauri"]

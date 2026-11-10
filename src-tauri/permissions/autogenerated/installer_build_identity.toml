@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-installer-build-identity"
+description = "Enables the installer_build_identity command without any pre-configured scope."
+commands.allow = ["installer_build_identity"]
+
+[[permission]]
+identifier = "deny-installer-build-identity"
+description = "Denies the installer_build_identity command without any pre-configured scope."
+commands.deny = ["installer_build_identity"]

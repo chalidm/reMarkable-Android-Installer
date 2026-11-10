@@ -1,0 +1,55 @@
+[package]
+name = "rm-android-installer-runtime"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Transport and plan execution for the installer: SSH to the tablet, downloads, and the step runner. Shell-agnostic - the GUI and the CLI are both skins over this."
+
+[dependencies]
+rm-android-installer-core = { path = "../core" }
+
+tokio = { version = "1", features = ["full"] }
+# Pure-Rust SSH: no OpenSSL, no libssh2, so no C dependency to vendor on any
+# platform. Password auth is what the tablet ships (the password is shown under
+# Settings > General > Help > Copyrights and licenses); key auth is for people
+# who installed one.
+# Keep the SSH parser on the allocation-bounded line. RSA is intentionally not
+# enabled: the rsa 0.9 private-key implementation has an unfixed timing
+# advisory, while the stock USB service and supported user-key path use modern
+# Ed25519/ECDSA algorithms.
+russh = { version = "=0.60.3", default-features = false, features = ["ring"] }
+rand = "0.10.2"
+# Our injectable DeviceTransport is a dyn trait used by the executor tests and
+# both shells; async-trait keeps that boundary object-safe.
+async-trait = "0.1"
+
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+sha2 = "0.10"
+base64 = "0.22"
+zeroize = "1.8"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5.18.0", default-features = false, features = ["tokio"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_WindowsProgramming",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+    "Win32_System_SystemServices",
+] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["test-util"] }

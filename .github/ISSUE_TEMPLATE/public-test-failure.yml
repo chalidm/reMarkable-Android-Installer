@@ -1,0 +1,97 @@
+name: Installer failure
+description: Report a non-sensitive failure from the supported Paper Pro installer.
+title: "[installer] "
+labels:
+  - installer
+  - public-test
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Stop if an inactive-root write may have begun, keep every backup set the installer created, and leave the tablet on stock when possible. Do not improvise slot or partition writes.
+
+        This issue is public. Do **not** attach an SSH password, key, certificate, full eMMC CID, backup image/inventory, notebook/document, account or Wi-Fi data. Save and inspect the local JSONL log, but open the report without it if you are not comfortable publishing it; a maintainer can arrange a private transfer when needed. Security-sensitive reports belong in [private vulnerability reporting](https://github.com/chalidm/reMarkable-Android-Installer/security/advisories/new).
+  - type: input
+    id: installer_version
+    attributes:
+      label: Installer version or commit
+      placeholder: "installer 0.1.0 / commit …"
+    validations:
+      required: true
+  - type: input
+    id: release_id
+    attributes:
+      label: Signed release ID
+      placeholder: "android13-…"
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host operating system and architecture
+      placeholder: "Windows 11 x86-64, macOS 15 arm64, Ubuntu 24.04 x86-64, …"
+    validations:
+      required: true
+  - type: input
+    id: stock
+    attributes:
+      label: Tablet stock version
+      placeholder: "3.29.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Failure phase
+      options:
+        - Connection or inventory
+        - Release signature verification or download
+        - Preflight
+        - Host storage
+        - Root backup
+        - Inactive-root composition
+        - Runtime upload or storage
+        - Slot selection or reboot
+        - Android health check
+        - Recovery or uninstall
+        - Installer UI
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened?
+      description: Include the exact visible error, what you expected, and the last action before it occurred.
+    validations:
+      required: true
+  - type: dropdown
+    id: final_state
+    attributes:
+      label: Tablet state now
+      options:
+        - Stock is running normally
+        - Android is running
+        - Stock fallback or recovery screen is visible
+        - Screen is dark or tablet is not responding
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: List only actions taken through the documented installer flow.
+  - type: checkboxes
+    id: integrity
+    attributes:
+      label: Release and diagnostics checks
+      options:
+        - label: I verified the published installer's SHA-256 and platform signature where applicable, or used the exact recorded CLI candidate commit.
+          required: true
+        - label: I preserved every stock-backup file/set the installer created and did not edit it.
+          required: true
+        - label: I saved and inspected the local diagnostic JSONL before deciding whether to share it.
+          required: true
+        - label: I removed credentials, personal data, full identifiers, backup inventories/images, and documents from anything attached publicly.
+          required: true

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restart-stock-for-recovery"
+description = "Enables the restart_stock_for_recovery command without any pre-configured scope."
+commands.allow = ["restart_stock_for_recovery"]
+
+[[permission]]
+identifier = "deny-restart-stock-for-recovery"
+description = "Denies the restart_stock_for_recovery command without any pre-configured scope."
+commands.deny = ["restart_stock_for_recovery"]

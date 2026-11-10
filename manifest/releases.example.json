@@ -1,0 +1,91 @@
+{
+  "schema": 5,
+  "releases": [
+    {
+      "name": "android13-rqmi-public-test-2026-08",
+      "id": "android13-rqmi-public-test-2026-08",
+      "requires_base_os": "3.27.3.0",
+      "requires_kernel_release": "6.12.49+git-imx8mm-ferrari-g68b95e858a0a",
+      "requires_quill_sha256": "3800e9f3d01f40fa3f5cc96ca49bcd982471ce5b033320f8788707520c8ddd08",
+      "device": "ferrari",
+      "notes": "Composed onto a verified copy of the tablet's running 3.27.3.0 stock root. Android FIT built from the latest published 3.27-family kernel source plus reviewed Android patches. Warm and cold session switching, e-ink UI defaults, native Wi-Fi.",
+      "host_payload": {
+        "url": "https://downloads.example.invalid/releases/3.27.3.0/remarkable-android-host-payload.tar",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 62062592
+      },
+      "boot_writers": {
+        "url": "https://downloads.example.invalid/releases/3.27.3.0/stock-boot-writers-ferrari-3.27.3.0.sha256",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size_bytes": 839
+      },
+      "runtime_rootfs": {
+        "url": "https://downloads.example.invalid/releases/3.27.3.0/redroid-rootfs.squashfs",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "size_bytes": 497553408
+      },
+      "runtime_overlay": {
+        "url": "https://downloads.example.invalid/releases/3.27.3.0/remarkable-android-overlay.squashfs",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "size_bytes": 43438080
+      },
+      "data_bytes": 8589934592,
+      "runtime_channel": "android13",
+      "enabled_units": [
+        "rm-android-displayd.service",
+        "rm-androidd.service",
+        "rm-inkd.service",
+        "rm-android-container.service",
+        "rm-android-boot-success.service",
+        "rm-android-powerd.service",
+        "rm-android-sessiond.service",
+        "rm-android-sleepd.service",
+        "rm-android-usb-ffs.service",
+        "rm-android-usbd.service",
+        "rm-android-wifi-handoff.service"
+      ],
+      "required_paths": [
+        "boot/fitImage",
+        "usr/bin/runc",
+        "usr/sbin/rm-slotctl",
+        "usr/sbin/rm-android-displayd",
+        "usr/sbin/rm-session-splash",
+        "usr/sbin/rm-android-sleepd",
+        "usr/sbin/rm-android-sleepctl",
+        "usr/sbin/rm-android-usbd",
+        "usr/lib/libquill.so",
+        "usr/lib/libjpeg.so.62",
+        "usr/share/remarkable-android/session-switching.jpg",
+        "usr/lib/remarkable-android/ack-android-boot"
+      ],
+      "slotctl": {
+        "url": "https://downloads.example.invalid/releases/3.27.3.0/rm-slotctl",
+        "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "size_bytes": 1304624
+      },
+      "corresponding_source": {
+        "url": "https://downloads.example.invalid/sources/corresponding-source-android13-redroid-13.0.0_64only-240527-arm64.tar.gz",
+        "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "size_bytes": 359661568
+      },
+      "device_env": {
+        "RM_DEVICE_FAMILY": "ferrari",
+        "RM_ANDROID_VERSION": "13",
+        "RM_ANDROID_SDK": "33",
+        "RM_ANDROID_DEVICE_NAME": "reMarkable Android",
+        "RM_ANDROID_KERNEL_RELEASE": "6.12.49+git+f21cbcc9ed9a",
+        "RM_ANDROID_RUNTIME_CHANNEL": "android13",
+        "RM_ANDROID_DATA_BYTES": "8589934592",
+        "RM_ANDROID_NETWORK": "192.168.250.0/24",
+        "RM_ANDROID_HOST_ADDRESS": "192.168.250.1/24",
+        "RM_ANDROID_GUEST_ADDRESS": "192.168.250.2/24",
+        "RM_ANDROID_GATEWAY": "192.168.250.1",
+        "RM_ANDROID_GPU_MODE": "hardware",
+        "RM_ANDROID_CPU_RENDER_LANES": "3",
+        "RM_ANDROID_WIDTH": "1620",
+        "RM_ANDROID_HEIGHT": "2160",
+        "RM_ANDROID_DPI": "228"
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "reMarkable Android",
+  "version": "0.1.0",
+  "identifier": "io.github.chalidm.paperproandroid.installer",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Android for reMarkable - Installer - Unofficial",
+        "width": 1080,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 640,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'self'"
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "Chalid Raqami and contributors",
+    "homepage": "https://github.com/chalidm/reMarkable-Android-Installer",
+    "copyright": "Copyright (C) 2026 Chalid Raqami and contributors",
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../LICENSE",
+    "resources": {
+      "../THIRD_PARTY-NOTICES.md": "THIRD_PARTY-NOTICES.md",
+      "../SECURITY.md": "SECURITY.md",
+      "../PRIVACY.md": "PRIVACY.md",
+      "../docs/USING_THE_INSTALLER.md": "USING_THE_INSTALLER.md"
+    },
+    "icon": [
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "shortDescription": "Unofficial reMarkable Android installer for Paper Pro and Move",
+    "longDescription": "Independent community installer that composes the matching Android port onto a Paper Pro or Paper Pro Move's verified inactive stock slot, leaving the running stock system as the recovery anchor. Not affiliated with or endorsed by reMarkable AS."
+  }
+}

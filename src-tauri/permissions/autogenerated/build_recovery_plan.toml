@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-build-recovery-plan"
+description = "Enables the build_recovery_plan command without any pre-configured scope."
+commands.allow = ["build_recovery_plan"]
+
+[[permission]]
+identifier = "deny-build-recovery-plan"
+description = "Denies the build_recovery_plan command without any pre-configured scope."
+commands.deny = ["build_recovery_plan"]

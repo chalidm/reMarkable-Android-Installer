@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-progress-listener-failure"
+description = "Enables the report_progress_listener_failure command without any pre-configured scope."
+commands.allow = ["report_progress_listener_failure"]
+
+[[permission]]
+identifier = "deny-report-progress-listener-failure"
+description = "Denies the report_progress_listener_failure command without any pre-configured scope."
+commands.deny = ["report_progress_listener_failure"]

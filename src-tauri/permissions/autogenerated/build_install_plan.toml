@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-build-install-plan"
+description = "Enables the build_install_plan command without any pre-configured scope."
+commands.allow = ["build_install_plan"]
+
+[[permission]]
+identifier = "deny-build-install-plan"
+description = "Denies the build_install_plan command without any pre-configured scope."
+commands.deny = ["build_install_plan"]

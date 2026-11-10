@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pick-restore-set"
+description = "Enables the pick_restore_set command without any pre-configured scope."
+commands.allow = ["pick_restore_set"]
+
+[[permission]]
+identifier = "deny-pick-restore-set"
+description = "Denies the pick_restore_set command without any pre-configured scope."
+commands.deny = ["pick_restore_set"]

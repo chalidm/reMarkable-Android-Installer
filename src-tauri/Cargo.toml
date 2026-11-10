@@ -1,0 +1,42 @@
+[package]
+name = "rm-android-installer"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Install Android on a reMarkable Paper Pro or Paper Pro Move inactive boot slot"
+authors = ["Chalid Raqami and contributors"]
+homepage = "https://github.com/chalidm/reMarkable-Android-Installer"
+repository = "https://github.com/chalidm/reMarkable-Android-Installer"
+default-run = "rm-android-installer"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Rules in core (unit-tested), transport and execution in runtime (exercised
+# against the real tablet by the CLI shell); this crate only adapts them to a
+# window and is the sole layer that needs the platform webview stack.
+rm-android-installer-core = { path = "../core" }
+rm-android-installer-runtime = { path = "../runtime" }
+
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+rand = "0.10.2"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tempfile = "3.27.0"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = true
+lto = true
+opt-level = "s"

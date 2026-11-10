@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Private security report
+    url: https://github.com/chalidm/reMarkable-Android-Installer/security/advisories/new
+    about: Report signature bypasses, unsafe writes, credential disclosure, and other security-sensitive failures privately.

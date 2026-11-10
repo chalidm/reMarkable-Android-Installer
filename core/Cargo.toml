@@ -1,0 +1,22 @@
+[package]
+name = "rm-android-installer-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Device rules for the reMarkable Paper Pro and Paper Pro Move Android installer: preflight, release matching, and the install/update plans. No I/O, no Tauri, no platform APIs."
+
+# Deliberately dependency-light. Everything that can damage a device is decided
+# here, so this crate must stay trivially auditable and testable on any host.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+ed25519-dalek = "2.2"
+url = "2"
+
+[build-dependencies]
+serde_json = "1"
+url = "2"
+
+[lints.rust]
+unsafe_code = "forbid"

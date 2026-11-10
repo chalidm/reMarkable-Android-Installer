@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Android for reMarkable - Installer - Unofficial</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail">
+      <div class="brand">
+        <img class="mark" src="app-icon.png" alt="" aria-hidden="true" />
+        <div>
+          <h1>reMarkable Android</h1>
+          <p>for Paper Pro &amp; Move · unofficial</p>
+        </div>
+      </div>
+      <ol class="stepper" id="stepper">
+        <li data-stage="connect"><span></span>Connect</li>
+        <li data-stage="actions"><span></span>Tablet actions</li>
+        <li data-stage="checks"><span></span>Checks</li>
+        <li data-stage="choose"><span></span>Choose</li>
+        <li data-stage="confirm"><span></span>Confirm</li>
+        <li data-stage="run"><span></span>Install</li>
+        <li data-stage="done"><span></span>Finish</li>
+      </ol>
+      <div class="rail-foot">
+        <div class="log-actions">
+          <button class="ghost log-button" id="open-log">Open active log</button>
+          <button class="ghost log-button" id="save-log">Save a copy…</button>
+        </div>
+        <p class="log-note" id="log-status">The diagnostic log stays on this computer and is never uploaded automatically.</p>
+        <p class="build-info" id="build-info">Installer build…</p>
+        <nav class="project-links" aria-label="Project links">
+          <button class="text-link" id="open-github">GitHub</button>
+          <span aria-hidden="true">·</span>
+          <button class="text-link" id="open-website">Website</button>
+        </nav>
+        <p class="unofficial">Independent community project. Not affiliated with or endorsed by reMarkable AS.</p>
+        <p class="copyright">© 2026 Chalid Raqami</p>
+      </div>
+    </aside>
+
+    <main>
+      <p id="host-environment-warning" class="card warn host-environment-warning"
+        role="status" aria-live="polite" aria-atomic="true" hidden></p>
+      <!-- Connect -->
+      <section class="stage welcome" data-stage="connect" aria-labelledby="connect-title">
+        <header class="welcome-heading">
+          <p class="eyebrow">Paper Pro &amp; Paper Pro Move</p>
+          <h2 id="connect-title">Connect your tablet</h2>
+          <p class="lede">Sign in to install Android, switch systems, or uninstall.</p>
+        </header>
+
+        <section class="card welcome-review" aria-labelledby="review-title">
+          <h3 id="review-title">Before you start</h3>
+          <div class="welcome-notices">
+            <div class="welcome-risk">
+              <h4 id="risk-title">Experimental software</h4>
+              <p id="risk-summary">Installation can fail, damage your tablet, or cause data loss.
+                You are responsible for your tablet, its data and recovery.</p>
+            </div>
+            <div>
+              <h4 id="usage-title">Usage counts are included</h4>
+              <p id="usage-summary">We count installation starts and outcomes, slot switches,
+                Android launches, and which builds are downloaded or installed.</p>
+            </div>
+          </div>
+          <details class="welcome-data" id="usage-details">
+            <summary>What data is shared?</summary>
+            <p>Usage counts are always enabled when you use this installer. The totals contain
+              no user or tablet IDs, fingerprints, IP addresses or individual event history.</p>
+            <p>Downloads and counts use the same server, which receives connection information
+              such as your IP address, request time, requested file and transfer size.
+              We retain aggregate totals and only the technical information needed to deliver,
+              secure and troubleshoot the service.</p>
+            <p>Tablet checks and diagnostic logs stay on your computer. Documents, account data,
+              passwords and diagnostic logs are not uploaded with usage reports.</p>
+          </details>
+        </section>
+
+        <form id="connect-form" class="card welcome-connection" novalidate>
+          <div class="welcome-usb">
+            <h3>Connect over USB</h3>
+            <p>Turn on your tablet and connect it to this computer with a USB cable.</p>
+          </div>
+          <div class="welcome-password">
+            <label for="password">Tablet SSH password
+              <input type="password" id="password" placeholder="Enter the password from your tablet"
+                autocomplete="off" aria-describedby="password-help" />
+            </label>
+            <p id="password-help" class="hint">Find it on your tablet:<br />
+              <strong>Settings &rsaquo; General &rsaquo; Help<br />
+              &rsaquo; Copyrights and licenses</strong><br />
+              Shown at the bottom of that page.</p>
+          </div>
+          <div class="welcome-acceptance">
+            <label class="toggle responsibility" for="initial-risk">
+              <input type="checkbox" id="initial-risk" aria-describedby="risk-summary usage-summary" />
+              <span>I accept the device risks, take responsibility for my tablet and data,
+                and agree to the usage counts described above.</span>
+            </label>
+            <div class="welcome-connect-actions">
+              <button type="submit" class="primary" id="connect" disabled>Connect</button>
+              <button type="button" class="text-link" id="forget-tablet-key">Trust a different tablet…</button>
+            </div>
+          </div>
+          <p class="error" id="connect-error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <!-- Connected tablet: choose an operation before loading the catalog. -->
+      <section class="stage" data-stage="actions" aria-labelledby="actions-title" hidden>
+        <p class="eyebrow">Tablet connected</p>
+        <h2 id="actions-title">What would you like to do?</h2>
+        <p class="lede" id="actions-summary"></p>
+        <p class="card warn" id="actions-pending" hidden>An earlier installation was interrupted.
+          Open recovery to restore the inactive slot before installing or booting Android.</p>
+        <fieldset class="action-controls" id="action-controls">
+          <legend class="sr-only">Tablet actions</legend>
+          <div class="tablet-actions">
+            <article class="card tablet-action">
+              <h3>Use reMarkable OS</h3>
+              <p id="action-stock-detail">Boot the original stock slot and keep Android installed.</p>
+              <button class="ghost" id="action-stock" aria-describedby="action-stock-detail">Boot stock</button>
+            </article>
+            <article class="card tablet-action">
+              <h3>Use Android</h3>
+              <p id="action-android-detail">Boot the installed Android slot and launch Android.</p>
+              <button class="ghost" id="boot-installed" aria-describedby="action-android-detail">Boot Android</button>
+            </article>
+            <article class="card tablet-action">
+              <h3 id="action-install-title">Install Android</h3>
+              <p id="action-install-detail">Choose a compatible release and review the installation.</p>
+              <button class="primary" id="action-install" aria-describedby="action-install-detail">Install Android</button>
+            </article>
+            <article class="card tablet-action">
+              <h3>Remove Android</h3>
+              <p id="action-uninstall-detail">Restore stock on the Android slot. Keep app data unless you choose to delete it.</p>
+              <button class="ghost" id="action-uninstall" aria-describedby="action-uninstall-detail">Uninstall Android</button>
+            </article>
+          </div>
+          <div class="actions">
+            <button class="ghost" id="actions-refresh">Refresh tablet status</button>
+            <button class="ghost" id="actions-recovery">Recovery options…</button>
+          </div>
+        </fieldset>
+        <p class="hint" id="actions-status" role="status" aria-atomic="true"></p>
+        <p class="error" id="actions-error" role="alert" hidden></p>
+      </section>
+
+      <section class="stage" data-stage="stock" aria-labelledby="stock-title" hidden>
+        <h2 id="stock-title">Boot the original stock slot</h2>
+        <p class="lede" id="stock-summary"></p>
+        <div class="card">
+          <p>This restarts the tablet into its original reMarkable OS slot.
+            Android and its app data stay installed on the other slot.</p>
+          <p id="stock-time-notice">Starting stock can take several minutes. Keep the tablet
+            connected by USB and leave the installer open until stock is ready.</p>
+          <label class="toggle">
+            <input type="checkbox" id="stock-ack" />
+            <span>I have saved my work and want to restart the tablet.</span>
+          </label>
+        </div>
+        <p class="hint" id="stock-status" role="status" aria-atomic="true"></p>
+        <p class="error" id="stock-error" role="alert" hidden></p>
+        <div class="actions">
+          <button class="ghost" id="stock-back">Back to tablet actions</button>
+          <button class="primary" id="stock-start" aria-describedby="stock-time-notice" disabled>Boot stock</button>
+        </div>
+      </section>
+
+      <!-- Published catalog retry for the selected operation. -->
+      <section class="stage" data-stage="source" hidden>
+        <h2>Published release list unavailable</h2>
+        <p class="lede">The tablet is connected, but the installer could not
+          load its preset signed release list. Check this computer's internet
+          connection and try again.</p>
+        <p class="error" id="source-error" hidden></p>
+
+        <div class="card">
+          <h3>The published release list</h3>
+          <p class="hint">This installer accepts only its preset stable signed catalog. It
+            automatically selects the newest image that exactly
+            matches this tablet, then fetches its isolated payload files and
+            verifies every digest.</p>
+          <button class="primary" id="retry-manifest">Reload release list</button>
+        </div>
+
+        <div class="actions">
+          <button class="ghost" id="source-back">Back to tablet actions</button>
+          <button class="ghost" id="source-recovery">Recovery or uninstall…</button>
+        </div>
+      </section>
+
+      <!-- Checks -->
+      <section class="stage" data-stage="checks" hidden>
+        <h2>Checking your tablet</h2>
+        <p class="lede" id="device-summary"></p>
+        <p class="error" id="checks-error" hidden></p>
+        <div id="checks" class="checks"></div>
+        <div class="actions">
+          <button class="ghost" id="checks-back">Tablet actions</button>
+          <button class="ghost" id="recheck">Check again</button>
+          <button class="ghost" id="reload-releases">Reload release list</button>
+          <button class="ghost" id="open-recovery">Recovery or uninstall…</button>
+          <button class="primary" id="go-update" hidden>Show manual update instructions</button>
+          <button class="primary" id="to-choose" hidden>Continue</button>
+        </div>
+      </section>
+
+      <!-- Recovery and uninstall -->
+      <section class="stage" data-stage="recovery" hidden>
+        <h2>Restore stock or remove Android</h2>
+        <p class="lede">This flow works without a release download. Exact recovery verifies the
+          backup folder you select and restores only that slot. Uninstall instead clones the
+          untouched running stock root directly to the inactive slot. Both operations verify the
+          complete result and never change the selected boot slot.</p>
+        <div class="card danger" id="pending-recovery" hidden>
+          <h3>An earlier installation was interrupted</h3>
+          <p id="pending-recovery-detail"></p>
+          <p>Restore the inactive slot before attempting another installation.</p>
+        </div>
+        <div class="card warn" id="stock-recovery-bridge" hidden>
+          <h3>Boot the untouched stock slot first</h3>
+          <p>The Android switcher does not boot stock; it only opens reMarkable on the same
+            Android slot. The installer will now verify that the opposite slot is genuine stock,
+            select that slot with the audited slot tool, restart, and reconnect before enabling
+            any restore action.</p>
+          <p id="stock-recovery-time-notice">Shutting down Android and starting stock can take
+            several minutes. Keep the tablet connected by USB and leave this installer open
+            until stock is confirmed ready. The tablet screen may stay unchanged during shutdown.</p>
+          <button class="primary" id="restart-stock-recovery"
+            aria-describedby="stock-recovery-time-notice">Boot untouched stock slot</button>
+          <p class="hint" id="restart-stock-recovery-status" role="status" aria-atomic="true"></p>
+        </div>
+        <div class="card recovery-card">
+          <h3>Backup for exact restore</h3>
+          <p class="hint">For an interrupted installation, its recorded backup is selected
+            automatically when it is still available. Otherwise, choose the folder containing
+            <strong>inventory.json</strong> and the inactive slot's <strong>root_a.img</strong> or
+            <strong>root_b.img</strong>. Uninstall does not need a backup folder.</p>
+          <button class="ghost" id="pick-restore-primary">Choose backup folder…</button>
+          <p class="hint path" id="restore-primary-path">No backup folder chosen.</p>
+        </div>
+        <div class="card warn recovery-options">
+          <label class="toggle">
+            <input type="checkbox" id="recovery-uninstall" />
+            <span>Replace the inactive slot with current stock and remove the Android runtime.</span>
+          </label>
+          <label class="toggle danger-choice">
+            <input type="checkbox" id="recovery-delete-data" disabled />
+            <span>Permanently delete Android app data too.</span>
+          </label>
+          <p class="hint">App data is retained by default. Stock backup files are always kept.</p>
+        </div>
+        <div class="card review-progress" id="recovery-review-progress" tabindex="-1" hidden>
+          <div class="review-progress-heading">
+            <span class="review-spinner" id="recovery-review-spinner" aria-hidden="true"></span>
+            <h3>Recovery review</h3>
+          </div>
+          <p id="recovery-review-phase" role="status" aria-live="polite" aria-atomic="true"></p>
+          <p class="hint">Keep the tablet awake and connected by USB. Stock boot checks can
+            take up to two minutes; the whole review is limited to three minutes.
+            No restore or uninstall starts until you confirm the plan on the next page.
+            Recovery options are temporarily locked while these checks run.</p>
+          <p class="hint review-timing" id="recovery-review-timing"></p>
+          <p class="review-stale" id="recovery-review-stale" role="status" aria-live="polite" aria-atomic="true"></p>
+        </div>
+        <p class="error" id="recovery-error" role="alert" hidden></p>
+        <div class="actions">
+          <button class="ghost" id="recovery-back">Back to tablet actions</button>
+          <button class="primary" id="review-recovery" disabled>Restore inactive slot…</button>
+        </div>
+      </section>
+
+      <!-- Choose -->
+      <section class="stage" data-stage="choose" hidden>
+        <h2>Choose what to install</h2>
+        <div id="releases" class="releases"></div>
+        <p class="error" id="release-empty" hidden></p>
+        <div class="source-offer" id="source-offer" hidden>
+          <p>Looking for it? <button class="text-link" id="source-offer-download">Download the Android source.</button></p>
+          <p class="error" id="source-offer-error" hidden></p>
+        </div>
+        <div class="card danger backup-choice">
+          <h3>Choose a stock-backup folder</h3>
+          <p class="hint">This folder keeps a hash-verified download cache and a new, separate
+            run folder containing this session's 4 GiB stock backup and diagnostic log. Downloads
+            can be reused, but an earlier backup or log is never overwritten. Keep the folder
+            unchanged if you may need an exact restore later.</p>
+          <button class="ghost" id="pick-backup-dir">Choose backup folder…</button>
+          <p class="hint" id="backup-dir-path">No backup folder chosen.</p>
+        </div>
+        <p class="hint review-requirement" id="review-requirement"></p>
+        <p class="error" id="choose-error" hidden></p>
+        <div class="actions">
+          <button class="ghost" id="back-to-checks">Back</button>
+          <button class="primary" id="to-confirm" disabled>Review</button>
+        </div>
+      </section>
+
+      <!-- Confirm -->
+      <section class="stage" data-stage="confirm" hidden>
+        <h2 id="confirm-title">Review before anything is written</h2>
+        <p class="lede" id="plan-summary"></p>
+        <ol class="plan" id="plan"></ol>
+        <section class="card warn" id="confirm-stock-guide" hidden aria-label="Manual stock update instructions"></section>
+        <div class="card danger">
+          <h3 id="write-notice-title">Final device-write disclaimer</h3>
+          <p id="write-notice">The next phase writes files and boot state on the tablet, including
+            the inactive system partition. Power, cable, software, or hardware
+            failure can make recovery necessary. You accept the risk and full
+            responsibility for the result.</p>
+          <label class="toggle responsibility">
+            <input type="checkbox" id="write-risk" />
+            <span id="write-acceptance">I accept full responsibility for these device writes.</span>
+          </label>
+          <p>To continue, type this exactly:</p>
+          <code id="token"></code>
+          <input id="confirmation" type="text" spellcheck="false" autocomplete="off" />
+          <button class="primary" id="start" disabled>Start</button>
+        </div>
+        <button class="ghost" id="back-to-choose">Back</button>
+      </section>
+
+      <!-- Run -->
+      <section class="stage" data-stage="run" hidden>
+        <h2 id="run-title">Installing</h2>
+        <p class="lede">Keep the cable connected and leave the tablet alone
+          until this finishes.</p>
+        <p class="hint" id="host-power-notice">The installer requests automatic
+          computer-sleep protection while it works; your display may turn off.
+          Keep the computer plugged into power and any laptop lid open. Do not
+          select Sleep, Hibernate, or Shut down.</p>
+        <div class="progress-overview">
+          <div class="progress-summary">
+            <div>
+              <span class="progress-eyebrow" id="run-phase" role="status">Preparing the installation</span>
+              <strong id="run-current">Starting…</strong>
+            </div>
+            <strong class="progress-percent" id="overall-percent">0%</strong>
+          </div>
+          <progress class="overall-bar" id="overall-bar" max="100" value="0"
+            aria-label="Overall operation progress">0%</progress>
+          <div class="progress-meta">
+            <span id="progress-count">Waiting for the first stage…</span>
+            <span class="transfer-speed" id="transfer-speed" hidden></span>
+            <span id="current-percent">Current stage: waiting</span>
+          </div>
+          <progress class="current-bar" id="current-bar" max="100"
+            aria-label="Current operation stage"></progress>
+          <p class="progress-detail" id="run-detail">The complete plan will appear below.</p>
+        </div>
+        <h3 class="progress-list-title" id="progress-list-title">Operation stages</h3>
+        <p class="hint" id="run-monitor-status" aria-live="off"></p>
+        <ol class="progress" id="progress"></ol>
+        <p class="error" id="run-error" role="alert" hidden></p>
+        <button class="ghost" id="run-recovery" hidden>Inspect recovery status</button>
+      </section>
+
+      <!-- Done -->
+      <section class="stage" data-stage="done" hidden>
+        <h2 id="done-title">Android is installed</h2>
+        <div class="card success" id="done-body"></div>
+        <section class="card warn" id="done-stock-guide" hidden aria-label="Manual stock update instructions"></section>
+        <p class="card warn" id="done-warning" role="status" aria-atomic="true" hidden></p>
+        <button class="primary" id="restart-app">Start again</button>
+      </section>
+
+      <!-- Update path -->
+      <section class="stage" data-stage="update" hidden>
+        <h2>Prepare for a manual stock update</h2>
+        <div class="card warn" id="update-explain"></div>
+        <ol class="plan" id="update-plan"></ol>
+        <section class="card warn" id="update-stock-guide" hidden aria-label="Manual stock update instructions"></section>
+        <p class="error" id="update-error" hidden></p>
+        <div class="actions">
+          <button class="ghost" id="update-back">Back</button>
+          <button class="primary" id="update-start">Review update preparation</button>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="logic.js"></script>
+  <script src="recovery-review.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

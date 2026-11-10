@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-build-boot-plan"
+description = "Enables the build_boot_plan command without any pre-configured scope."
+commands.allow = ["build_boot_plan"]
+
+[[permission]]
+identifier = "deny-build-boot-plan"
+description = "Denies the build_boot_plan command without any pre-configured scope."
+commands.deny = ["build_boot_plan"]

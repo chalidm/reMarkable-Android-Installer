@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "distribution_mode": "production",
+  "minimum_catalog_sequence": 1,
+  "release_index_url": "https://downloads.example.invalid/releases/releases.json",
+  "project_links": {
+    "github": "https://example.invalid/project",
+    "website": "https://example.invalid/project-home"
+  },
+  "trusted_release_keys": {
+    "schema": 2,
+    "threshold": 2,
+    "keys": [
+      {
+        "id": "example-release-key-1",
+        "public_key_base64": "6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw="
+      },
+      {
+        "id": "example-release-key-2",
+        "public_key_base64": "E5j2LG0aRXxRumpLXz29L2n8qTIWIY3ImX5Ba9F9k8o="
+      },
+      {
+        "id": "example-release-key-3",
+        "public_key_base64": "/RckOFqgx1tk+3jNYC+h2ZH96/drE8WO1wLqyDXp9hg="
+      }
+    ],
+    "revoked": []
+  }
+}

@@ -1,0 +1,14 @@
+[package]
+name = "rm-android-cli"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Command-line shell over the installer runtime. Same rules, same executor as the GUI; dry-run by default, destructive work behind an exact confirmation token."
+
+[dependencies]
+rm-android-installer-core = { path = "../core" }
+rm-android-installer-runtime = { path = "../runtime" }
+
+tokio = { version = "1", features = ["full"] }
+serde_json = "1"
+anyhow = "1"

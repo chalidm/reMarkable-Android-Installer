@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-build-update-plan"
+description = "Enables the build_update_plan command without any pre-configured scope."
+commands.allow = ["build_update_plan"]
+
+[[permission]]
+identifier = "deny-build-update-plan"
+description = "Denies the build_update_plan command without any pre-configured scope."
+commands.deny = ["build_update_plan"]
