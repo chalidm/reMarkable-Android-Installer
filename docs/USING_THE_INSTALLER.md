@@ -180,6 +180,19 @@ and recovery remain available when the release catalog cannot be downloaded.
    not continue to Review until a folder is selected.
 5. Review the complete operation, accept the separate device-write notice and
    enter the exact generated confirmation token.
+
+   If the tablet still holds Android apps and data from an earlier
+   installation, they are kept. The installer checks that storage first,
+   before any download or system write. Storage that was not closed properly,
+   for example after a power loss or after the tablet fell back to the
+   reMarkable system while Android was asleep, is repaired automatically, the
+   same way Android repairs it at every start. Only storage that cannot be
+   repaired stops the installation, with the tablet otherwise unchanged. In
+   that case, or whenever you prefer a clean start, select **Start with fresh
+   Android storage** before Review. That permanently deletes those Android
+   apps and data, shows its own confirmation token, and never touches
+   reMarkable notebooks or documents. On the command line the same choice is
+   `--delete-android-data`.
 6. Keep the cable and power connected until completion. Keep the computer on
    external power, leave any laptop lid open, and do not select Sleep,
    Hibernate, or Shut down. Except under WSL (see below), the installer acquires a temporary host sleep

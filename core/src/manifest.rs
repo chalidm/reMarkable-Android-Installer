@@ -274,8 +274,9 @@ impl Release {
 
     /// Free bytes still needed for this install. A correctly owned, exact-size
     /// userdata image in the release's channel is retained rather than
-    /// allocated again. Its filesystem is checked read-only at execution time;
-    /// if that check fails the install stops instead of replacing user data.
+    /// allocated again. Its filesystem is repaired and checked as the first
+    /// write of the plan; if it cannot be repaired the install stops there
+    /// instead of replacing user data, which only the user can choose.
     pub fn required_free_home_bytes(&self, facts: &DeviceFacts) -> u64 {
         let reusable = facts.reusable_android_data_channel == self.runtime_channel
             && facts.reusable_android_data_bytes == self.data_bytes;

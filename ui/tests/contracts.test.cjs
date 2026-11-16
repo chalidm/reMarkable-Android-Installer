@@ -229,4 +229,29 @@ assert.doesNotMatch(tauri, /RM_INSTALLER_MANIFEST|use_local_release|pick_artifac
 assert.doesNotMatch(app, /\bfetch\s*\(|XMLHttpRequest|sendBeacon/);
 assert.doesNotMatch(app, /innerHTML[\s\S]{0,300}\$\{remedy\./);
 
+// Leftover Android app data: kept by default, deleted only by an explicit,
+// initially unchecked choice that is offered only when such data exists.
+const core = fs.readFileSync(path.join(installer, "core/src/plan.rs"), "utf8");
+assert.match(html, /<input type="checkbox" id="replace-android-data" \/>/);
+assert.doesNotMatch(html, /id="replace-android-data"[^>]*checked/);
+assert.match(html, /id="existing-data-choice" hidden/);
+assert.match(app, /replaceAndroidData: !\$\("existing-data-choice"\)\.hidden && \$\("replace-android-data"\)\.checked/);
+assert.match(app, /\$\("replace-android-data"\)\.checked = false;/);
+assert.match(app, /case "settle_existing_android_storage": return step\.replace/);
+assert.match(tauri, /#\[serde\(default\)\]\s+replace_android_data: bool/);
+assert.match(core, /"install-delete-app-data:"/);
+for (const title of ["Remove existing Android app data", "Check existing Android app data"]) {
+  assert.ok(app.includes(`"${title}"`) && core.includes(`"${title}"`), title);
+}
+// Each refusal of leftover app data has its own wording; only real damage or
+// an unusable file points the user at deleting it.
+for (const reason of [
+  "is damaged and could not be repaired automatically",
+  "is not a storage file this release can reuse",
+  "is in use by a running Android system",
+  "could not be checked; it was left unchanged",
+]) {
+  assert.ok(tauri.includes(reason) && executor.includes(reason), reason);
+}
+
 console.log("UI/Tauri static contracts passed");

@@ -189,6 +189,7 @@ $("connect-form").addEventListener("submit", async (event) => {
     });
     state.facts = result.facts;
     state.restorePrimary = null;
+    $("replace-android-data").checked = false;
     $("recovery-uninstall").checked = false;
     $("recovery-delete-data").checked = false;
     $("recovery-delete-data").disabled = true;
@@ -699,6 +700,11 @@ function renderReleases() {
     installable.map((release) => release.id),
   );
   $("to-confirm").disabled = !canReview;
+  // Offer fresh storage only when there is leftover app data to decide about.
+  const leftoverData = Boolean(state.facts && state.facts.reusable_android_data_channel)
+    || state.storageRefused === true;
+  $("existing-data-choice").hidden = !leftoverData;
+  if (!leftoverData) $("replace-android-data").checked = false;
   $("review-requirement").textContent = !state.chosen
     ? "Select a matching published release to continue."
     : !state.backupDir
@@ -740,7 +746,10 @@ $("to-confirm").addEventListener("click", async () => {
   $("choose-error").hidden = true;
   try {
     state.plan = await invoke("build_install_plan", {
-      request: { releaseId: state.chosen },
+      request: {
+        releaseId: state.chosen,
+        replaceAndroidData: !$("existing-data-choice").hidden && $("replace-android-data").checked,
+      },
     });
     renderPlan(state.plan, $("plan"));
     $("plan-summary").textContent = state.plan.summary;
@@ -817,6 +826,9 @@ function stepTitle(step) {
     case "verify_installed_android": return `Verify installed Android on slot ${step.slot.toUpperCase()}`;
     case "stage_slot_tool": return "Prepare the slot tool";
     case "install_runtime_asset": return `Install ${step.artifact}`;
+    case "settle_existing_android_storage": return step.replace
+      ? "Remove existing Android app data"
+      : "Check existing Android app data";
     case "create_android_storage": return "Prepare Android storage";
     case "remove_android_runtime": return step.delete_user_data
       ? "Remove Android runtime and app data"
@@ -1181,6 +1193,11 @@ $("start").addEventListener("click", async () => {
     }
     show("done");
   } catch (problem) {
+    // A refusal of leftover Android app data is resolved on the choose page,
+    // so keep the fresh-storage choice available there after reconnecting.
+    if (runPlan.kind === "install" && /Android app data/.test(String(problem))) {
+      state.storageRefused = true;
+    }
     fail($("run-error"), problem);
     $("run-recovery").hidden = false;
   } finally {

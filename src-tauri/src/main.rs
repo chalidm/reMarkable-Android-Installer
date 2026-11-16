@@ -218,6 +218,24 @@ fn operation_user_message(error: &anyhow::Error) -> String {
     if detail.contains("confirmation does not match") {
         return "The confirmation text did not match. No changes were made.".into();
     }
+    // Leftover Android app data is settled before anything else is written,
+    // so each of these stops with the tablet otherwise unchanged.
+    if detail.contains("is damaged and could not be repaired automatically") {
+        return "The Android app data left on this tablet by an earlier installation is damaged and could not be repaired automatically. Nothing else was changed. To install anyway, go back, choose \u{201c}Start with fresh Android storage\u{201d} and review the plan again. That permanently deletes those Android apps and data; reMarkable notebooks are not affected."
+            .into();
+    }
+    if detail.contains("is not a storage file this release can reuse") {
+        return "This tablet holds Android app data from an earlier installation that this release cannot reuse. Nothing else was changed. To install anyway, go back, choose \u{201c}Start with fresh Android storage\u{201d} and review the plan again. That permanently deletes those Android apps and data; reMarkable notebooks are not affected."
+            .into();
+    }
+    if detail.contains("is in use by a running Android system") {
+        return "Android app data on this tablet is in use. Restart the tablet into the reMarkable system, reconnect and try again. Nothing was changed."
+            .into();
+    }
+    if detail.contains("could not be checked; it was left unchanged") {
+        return "The Android app data left on this tablet could not be checked, so it was left unchanged and nothing else was changed. Reconnect the tablet and try again. Open the active log for technical details."
+            .into();
+    }
     if detail.contains("responsibility for device writes") {
         return "Confirm the device-write warning before starting.".into();
     }
@@ -1049,6 +1067,10 @@ async fn preflight(state: State<'_, AppState>) -> Result<core::Preflight, String
 #[serde(rename_all = "camelCase")]
 struct PlanRequest {
     release_id: String,
+    /// The user's separate irreversible choice to delete Android app data
+    /// left by an earlier installation instead of repairing and keeping it.
+    #[serde(default)]
+    replace_android_data: bool,
 }
 
 #[tauri::command]
@@ -1095,10 +1117,21 @@ async fn build_install_plan(
     if session.backup_dir.is_none() {
         return Err("Choose a folder for the stock backup before continuing.".into());
     }
-    let plan = core::install_plan(&facts, release);
+    let plan = core::install_plan_with(
+        &facts,
+        release,
+        core::InstallOptions {
+            replace_android_data: request.replace_android_data,
+        },
+    );
     state.diagnostics.record(
         "plan_built",
-        serde_json::json!({ "kind": plan.kind, "steps": plan.steps.len(), "release_id": &release.id }),
+        serde_json::json!({
+            "kind": plan.kind,
+            "steps": plan.steps.len(),
+            "release_id": &release.id,
+            "replace_android_data": request.replace_android_data,
+        }),
     );
     session.prepared_plan = Some(PreparedPlan::new(
         &facts,

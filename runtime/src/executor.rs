@@ -377,6 +377,51 @@ impl Reporter<'_> {
     }
 }
 
+/// What the tablet reported about the Android userdata image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AndroidStorage {
+    Absent,
+    Kept,
+    Repaired,
+    Removed,
+    Created,
+}
+
+/// Translate the storage script's result. Every refusal names its own reason:
+/// the shells choose their wording from these messages, and a damaged image
+/// must never be confused with a check that merely could not run.
+fn android_storage_outcome(status: u32, stdout: &str) -> Result<AndroidStorage> {
+    let reported = |marker: &str| stdout.lines().any(|line| line == marker);
+    if status == 0 {
+        for (marker, outcome) in [
+            ("RMINSTALLER_STORAGE_ABSENT", AndroidStorage::Absent),
+            ("RMINSTALLER_STORAGE_KEPT", AndroidStorage::Kept),
+            ("RMINSTALLER_STORAGE_REPAIRED", AndroidStorage::Repaired),
+            ("RMINSTALLER_STORAGE_REMOVED", AndroidStorage::Removed),
+            ("RMINSTALLER_STORAGE_CREATED", AndroidStorage::Created),
+        ] {
+            if reported(marker) {
+                return Ok(outcome);
+            }
+        }
+    }
+    match status {
+        80 => bail!("a tool needed to prepare Android storage is missing on the tablet"),
+        81 => bail!(
+            "the existing Android app data on the tablet is not a storage file this release can reuse"
+        ),
+        82 => bail!(
+            "the existing Android app data on the tablet is damaged and could not be repaired automatically"
+        ),
+        83 | 84 => bail!("could not create the Android storage filesystem on the tablet"),
+        85 => bail!("the Android app data on the tablet is in use by a running Android system"),
+        86 => bail!(
+            "the existing Android app data on the tablet could not be checked; it was left unchanged"
+        ),
+        _ => bail!("the tablet could not prepare Android storage (status {status})"),
+    }
+}
+
 fn validate_rebind(
     expected: &core::DeviceFacts,
     fresh: &core::DeviceFacts,
@@ -847,6 +892,44 @@ impl Drop for InstallUsageGuard<'_> {
 }
 
 impl Executor {
+    /// Record how leftover Android userdata was settled. Only statuses are
+    /// kept: the checker's own output can name files inside the image.
+    fn record_android_storage(
+        &self,
+        replace: bool,
+        stdout: &str,
+        status: u32,
+        outcome: &Result<AndroidStorage>,
+    ) {
+        let Some(log) = &self.diagnostics else {
+            return;
+        };
+        let fsck = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("RMINSTALLER_STORAGE_FSCK "))
+            .filter(|statuses| {
+                statuses
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '=' | ' '))
+            });
+        log.record(
+            "android_storage_settled",
+            serde_json::json!({
+                "requested": if replace { "replace" } else { "keep" },
+                "remote_status": status,
+                "outcome": match outcome {
+                    Ok(AndroidStorage::Absent) => "absent",
+                    Ok(AndroidStorage::Kept) => "kept",
+                    Ok(AndroidStorage::Repaired) => "repaired",
+                    Ok(AndroidStorage::Removed) => "removed",
+                    Ok(AndroidStorage::Created) => "created",
+                    Err(_) => "refused",
+                },
+                "filesystem_check": fsck,
+            }),
+        );
+    }
+
     fn cancellation_requested(&self) -> bool {
         self.cancellation
             .as_ref()
@@ -1765,6 +1848,37 @@ impl Executor {
                 Ok("installed host and runtime match the signed release".into())
             }
 
+            (Step::SettleExistingAndroidStorage { replace, .. }, RemoteOp::Exec { command }) => {
+                reporter.running(
+                    if *replace {
+                        "removing Android app data left by an earlier installation".into()
+                    } else {
+                        "checking Android app data left by an earlier installation".into()
+                    },
+                    None,
+                );
+                let output = device
+                    .exec_with_progress(&command, &mut |detail| {
+                        reporter.running(detail.into(), None)
+                    })
+                    .await?;
+                let outcome = android_storage_outcome(output.status, &output.stdout);
+                self.record_android_storage(*replace, &output.stdout, output.status, &outcome);
+                match outcome? {
+                    AndroidStorage::Absent => {
+                        Ok("no earlier Android app data on the tablet".into())
+                    }
+                    AndroidStorage::Kept => Ok("existing Android app data checked and kept".into()),
+                    AndroidStorage::Repaired => {
+                        Ok("existing Android app data repaired, checked and kept".into())
+                    }
+                    AndroidStorage::Removed => Ok("existing Android app data removed".into()),
+                    AndroidStorage::Created => {
+                        bail!("the tablet created Android storage during a check that must not create it")
+                    }
+                }
+            }
+
             (Step::CreateAndroidStorage { size_bytes, .. }, RemoteOp::Exec { command }) => {
                 reporter.running(
                     format!(
@@ -1778,13 +1892,18 @@ impl Executor {
                         reporter.running(detail.into(), None)
                     })
                     .await?;
-                if output.stdout.contains("RMINSTALLER_STORAGE_KEPT") {
-                    return Ok("kept verified existing Android storage".into());
+                let outcome = android_storage_outcome(output.status, &output.stdout);
+                self.record_android_storage(false, &output.stdout, output.status, &outcome);
+                match outcome? {
+                    AndroidStorage::Kept => Ok("kept verified existing Android storage".into()),
+                    AndroidStorage::Repaired => {
+                        Ok("repaired, checked and kept existing Android storage".into())
+                    }
+                    AndroidStorage::Created => Ok("created and checked".into()),
+                    AndroidStorage::Absent | AndroidStorage::Removed => {
+                        bail!("could not create the Android storage filesystem on the tablet")
+                    }
                 }
-                if !output.stdout.contains("RMINSTALLER_STORAGE_CREATED") {
-                    bail!("could not create the Android storage filesystem on the tablet");
-                }
-                Ok("created and checked".into())
             }
 
             (
@@ -3048,6 +3167,36 @@ mod payload_tests {
         let manifest = payload_manifest(file.path()).await.unwrap();
         assert_eq!(manifest.permissions, "644 f usr/file\n755 d .\n755 d usr\n");
         assert_eq!(manifest.digests.lines().count(), 1);
+    }
+
+    #[test]
+    fn android_storage_results_name_their_reason() {
+        use crate::executor::{android_storage_outcome, AndroidStorage};
+        for (marker, expected) in [
+            ("RMINSTALLER_STORAGE_ABSENT", AndroidStorage::Absent),
+            ("RMINSTALLER_STORAGE_KEPT", AndroidStorage::Kept),
+            ("RMINSTALLER_STORAGE_REPAIRED", AndroidStorage::Repaired),
+            ("RMINSTALLER_STORAGE_REMOVED", AndroidStorage::Removed),
+            ("RMINSTALLER_STORAGE_CREATED", AndroidStorage::Created),
+        ] {
+            let stdout =
+                format!("RMINSTALLER_STORAGE_FSCK check=0 repair=none verify=none\n{marker}\n");
+            assert_eq!(android_storage_outcome(0, &stdout).unwrap(), expected);
+            // A marker is only believed together with a successful status.
+            assert!(android_storage_outcome(82, &stdout).is_err());
+        }
+        assert!(android_storage_outcome(0, "").is_err());
+        let reason = |status| android_storage_outcome(status, "").unwrap_err().to_string();
+        assert!(reason(82).contains("is damaged and could not be repaired automatically"));
+        assert!(reason(81).contains("is not a storage file this release can reuse"));
+        assert!(reason(85).contains("is in use by a running Android system"));
+        assert!(reason(86).contains("could not be checked; it was left unchanged"));
+        // Damage and a check that could not run are never the same message:
+        // only the first one may lead the user towards deleting app data.
+        assert_ne!(reason(82), reason(86));
+        for status in [80, 83, 84, 87, 1, 255] {
+            assert!(!reason(status).contains("damaged"), "{status}");
+        }
     }
 
     #[cfg(target_os = "linux")]

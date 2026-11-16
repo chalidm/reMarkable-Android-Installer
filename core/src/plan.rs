@@ -207,9 +207,22 @@ pub enum Step {
         runtime_overlay_sha256: String,
         data_bytes: u64,
     },
+    /// Settle Android userdata left by an earlier installation before anything
+    /// is downloaded or written to a root. A file whose last session ended
+    /// without a clean shutdown is repaired the way the Android host repairs
+    /// it before every mount, then verified and kept. A file that cannot be
+    /// repaired stops the plan here, with the tablet otherwise untouched.
+    /// `replace` is the user's separate irreversible choice to remove that
+    /// file so the installation starts with fresh storage.
+    SettleExistingAndroidStorage {
+        destination: String,
+        size_bytes: u64,
+        replace: bool,
+    },
     /// Create the Android userdata filesystem on the tablet. The seed image is
     /// an empty ext4 and nothing else, so making it here is identical to
-    /// transferring eight gigabytes of zeroes.
+    /// transferring eight gigabytes of zeroes. A file that already exists is
+    /// settled exactly as in `SettleExistingAndroidStorage`.
     CreateAndroidStorage {
         destination: String,
         size_bytes: u64,
@@ -270,6 +283,7 @@ impl Step {
                 | Step::RestoreInactiveRoot { .. }
                 | Step::StageSlotTool { .. }
                 | Step::InstallRuntimeAsset { .. }
+                | Step::SettleExistingAndroidStorage { .. }
                 | Step::CreateAndroidStorage { .. }
                 | Step::RemoveAndroidRuntime { .. }
                 | Step::RestoreStockPolicy
@@ -345,6 +359,13 @@ impl Step {
             Step::VerifyComposedRoot { slot, .. } => format!("Verify slot {}", slot.as_str()),
             Step::VerifyInstalledAndroid { slot, .. } => {
                 format!("Verify installed Android on slot {}", slot.as_str())
+            }
+            Step::SettleExistingAndroidStorage { replace, .. } => {
+                if *replace {
+                    "Remove existing Android app data".into()
+                } else {
+                    "Check existing Android app data".into()
+                }
             }
             Step::CreateAndroidStorage { .. } => "Prepare Android storage".into(),
             Step::RemoveAndroidRuntime {
@@ -536,16 +557,55 @@ fn stock_preparation_required(facts: &DeviceFacts) -> bool {
         || !facts.updater_runtime_masked
 }
 
+/// Choices the user makes for one installation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstallOptions {
+    /// Remove Android app data left by an earlier installation instead of
+    /// keeping it. Irreversible, so it is never implied.
+    #[serde(default)]
+    pub replace_android_data: bool,
+}
+
 pub fn install_plan(facts: &DeviceFacts, release: &Release) -> Plan {
-    let target = facts.target_slot();
-    let partition = target.root_partition(&facts.mmc_device);
+    install_plan_with(facts, release, InstallOptions::default())
+}
+
+pub fn install_plan_with(
+    observed: &DeviceFacts,
+    release: &Release,
+    options: InstallOptions,
+) -> Plan {
+    let target = observed.target_slot();
+    let partition = target.root_partition(&observed.mmc_device);
     let channel = format!("{RUNTIME_ROOT}/{}", release.runtime_channel);
-    let mut steps = vec![rebind(
-        facts,
-        release,
-        false,
-        InstallTargetIdentity::Preflight,
-    )];
+    // Once the existing userdata file has been removed, the tablet no longer
+    // reports one. Every later safety re-check, and the free space this plan
+    // needs, must be measured against that state rather than the preflight.
+    let mut without_userdata = observed.clone();
+    without_userdata.reusable_android_data_channel.clear();
+    without_userdata.reusable_android_data_bytes = 0;
+    // Only the file in this release's channel is removed; one reported from
+    // another channel stays where it is and keeps being reported.
+    let facts = if options.replace_android_data
+        && observed.reusable_android_data_channel == release.runtime_channel
+    {
+        &without_userdata
+    } else {
+        observed
+    };
+    let mut first = rebind(facts, release, false, InstallTargetIdentity::Preflight);
+    if let Step::Rebind { expected, .. } = &mut first {
+        **expected = observed.clone();
+    }
+    let mut steps = vec![first];
+    // Settle leftover userdata first: a file that cannot be kept must stop the
+    // installation before a download, a backup or a root write, not after.
+    steps.push(Step::SettleExistingAndroidStorage {
+        destination: format!("{channel}/android-data.ext4"),
+        size_bytes: release.data_bytes,
+        replace: options.replace_android_data,
+    });
 
     for (name, artifact) in [
         ("host payload", &release.host_payload),
@@ -724,13 +784,28 @@ pub fn install_plan(facts: &DeviceFacts, release: &Release) -> Plan {
     Plan {
         kind: PlanKind::Install,
         stock_update: None,
-        confirmation: confirmation_token(PlanKind::Install, facts, target),
+        // Deleting app data is a different decision from installing, so a
+        // token shown for the keeping plan must not confirm the deleting one.
+        confirmation: if options.replace_android_data {
+            confirmation_token(PlanKind::Install, facts, target).replacen(
+                "install:",
+                "install-delete-app-data:",
+                1,
+            )
+        } else {
+            confirmation_token(PlanKind::Install, facts, target)
+        },
         summary: format!(
-            "Build {} on inactive slot {} from a fully verified clone of the running stock {} root, after preserving the original inactive root in the user-selected verified backup folder. Android becomes the persistent boot target and stock remains intact on slot {} as the automatic failure fallback.",
+            "Build {} on inactive slot {} from a fully verified clone of the running stock {} root, after preserving the original inactive root in the user-selected verified backup folder. Android becomes the persistent boot target and stock remains intact on slot {} as the automatic failure fallback. {}",
             release.name,
             target.as_str(),
             facts.os_version,
-            facts.running_slot.as_str()
+            facts.running_slot.as_str(),
+            if options.replace_android_data {
+                "Android app data left by an earlier installation is permanently deleted first."
+            } else {
+                "Android app data left by an earlier installation is checked, repaired if needed, and kept."
+            }
         ),
         steps,
     }

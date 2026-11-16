@@ -42,7 +42,9 @@ options
   --cache-dir DIR        downloaded artifacts for non-install actions
   --backup-dir DIR       required install backup folder
   --backup-set DIR       backup folder to use for exact restore
-  --delete-android-data  with uninstall, permanently delete Android app data
+  --delete-android-data  with uninstall, permanently delete Android app data;
+                         with install, delete app data left by an earlier
+                         installation instead of repairing and keeping it
   --state-dir DIR        recovery journals         (default ./installer-state)
   --log-dir DIR          diagnostic logs for non-install actions
   --acknowledge-risk     accept the device risks and included usage counts
@@ -264,8 +266,8 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Options> {
             "custom tablet addresses require --allow-custom-host; normal installations use the direct USB address {DEFAULT_HOST}"
         );
     }
-    if options.delete_android_data && options.verb != "uninstall" {
-        bail!("--delete-android-data is only valid with uninstall");
+    if options.delete_android_data && !matches!(options.verb.as_str(), "install" | "uninstall") {
+        bail!("--delete-android-data is only valid with install or uninstall");
     }
     if options.verb != "restore" && options.backup_set.is_some() {
         bail!("--backup-set is only valid with restore");
@@ -772,11 +774,22 @@ async fn run(options: Options, diagnostics: DiagnosticLog) -> Result<()> {
                     facts.os_version
                 );
             }
-            let plan = core::install_plan(&facts, release);
+            let plan = core::install_plan_with(
+                &facts,
+                release,
+                core::InstallOptions {
+                    replace_android_data: options.delete_android_data,
+                },
+            );
             print_plan(&plan);
             if !options.execute {
                 println!(
-                    "\nDry run only. To perform it:\n  rm-android-cli install --backup-dir PATH --acknowledge-risk --acknowledge-device-writes --execute --confirm '{}'",
+                    "\nDry run only. To perform it:\n  rm-android-cli install --backup-dir PATH{} --acknowledge-risk --acknowledge-device-writes --execute --confirm '{}'",
+                    if options.delete_android_data {
+                        " --delete-android-data"
+                    } else {
+                        ""
+                    },
                     plan.confirmation
                 );
                 return Ok(());

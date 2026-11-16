@@ -805,45 +805,171 @@ trap - EXIT HUP INT TERM
 printf 'RMINSTALLER_ANDROID_INSTALL_VERIFIED\n'
 "#;
 
-/// Create the Android userdata filesystem on the tablet. Byte-for-byte the
-/// same sparse-file operation as `scripts/create-data-image.sh`, which is the
-/// whole reason an empty eight-gigabyte file never needed uploading. Stock
-/// 3.28 does not ship `truncate`, so use its audited 64-bit `dd` instead.
-const CREATE_STORAGE_SCRIPT: &str = r#"set -eu
-destination="$1"
-size_bytes="$2"
-label="$3"
-for command in dd mkfs.ext4 e2fsck stat chmod chown dirname mkdir mv rm sync; do
-    command -v "$command" >/dev/null 2>&1 || exit 80
-done
-if test -e "$destination"; then
-    test -f "$destination"
-    test "$(stat -c '%s:%u:%g:%a' "$destination")" = "$size_bytes:0:0:600" || exit 81
-    e2fsck -fn "$destination" >/dev/null 2>&1 || exit 82
-    printf 'RMINSTALLER_STORAGE_KEPT\n'
-    exit 0
-fi
-mkdir -p "$(dirname "$destination")"
-partial="$destination.partial"
-rm -f "$partial"
-cleanup_storage() {
-    status=$?
-    trap - EXIT HUP INT TERM
-    rm -f "$partial"
-    exit "$status"
+/// Settle the Android userdata image on the tablet: keep, repair, replace or
+/// create it. One script serves the early check and the later creation so
+/// both apply the same rules to a file an earlier installation left behind.
+///
+/// A session that ended without a clean shutdown (power loss, or a fallback to
+/// stock while Android slept) leaves the image with an unreplayed journal. The
+/// Android host repairs exactly that before every mount, so the installer does
+/// the same instead of treating it as damage. A read-only check comes first
+/// and a sound image is never written. Only when that check reports a problem
+/// does `e2fsck -fp` apply the fixes that need no decision, after which the
+/// read-only check must pass. From the repair, status 0 or 1 means everything
+/// was corrected and 4 to 7 that errors remain; 8 or more means the check
+/// itself could not run, which says nothing about the data and must never
+/// lead to replacing it.
+///
+/// Creation is byte-for-byte the sparse-file operation of
+/// `scripts/create-data-image.sh`, which is the whole reason an empty
+/// eight-gigabyte file never needed uploading. Stock 3.28 does not ship
+/// `truncate`, so use its audited 64-bit `dd` instead.
+///
+/// Exit status: 80 required tool missing, 81 existing file is not a reusable
+/// image, 82 existing image has errors that could not be repaired
+/// automatically, 83 and 84 a newly created image is wrong, 85 an Android
+/// image is in use, 86 the check could not run, 87 refused arguments.
+pub const ANDROID_STORAGE_FUNCTIONS: &str = r#"set -eu
+storage_base=/home/root/.local/share/remarkable-android
+storage_in_use() {
+    for backing in /sys/block/loop*/loop/backing_file; do
+        test -r "$backing" || continue
+        IFS= read -r backing_path < "$backing" || return 0
+        case "$backing_path" in "$runtime_root"/*) return 0 ;; esac
+    done
+    if grep -q " $runtime_root/" /proc/mounts 2>/dev/null; then return 0; fi
+    return 1
 }
-trap cleanup_storage EXIT HUP INT TERM
-dd if=/dev/zero of="$partial" bs=1 count=0 seek="$size_bytes" 2>/dev/null
-mkfs.ext4 -F -L "$label" -m 0 -E lazy_itable_init=0,lazy_journal_init=0 "$partial" >/dev/null 2>&1
-test "$(stat -c '%s' "$partial")" = "$size_bytes" || exit 83
-chown 0:0 "$partial"
-chmod 0600 "$partial"
-e2fsck -fn "$partial" >/dev/null 2>&1 || exit 84
-mv "$partial" "$destination"
-sync
-trap - EXIT HUP INT TERM
-printf 'RMINSTALLER_STORAGE_CREATED\n'
+storage_shape() {
+    stat -c '%s:%u:%g:%a' "$1"
+}
+# Sets storage_outcome to KEPT or REPAIRED, or exits with the reason.
+settle_existing_storage() {
+    test -f "$destination" && test ! -L "$destination" || exit 81
+    test "$(storage_shape "$destination")" = "$size_bytes:0:0:600" || exit 81
+    if storage_in_use; then exit 85; fi
+    check_status=0
+    e2fsck -fn "$destination" >/dev/null 2>&1 || check_status=$?
+    if test "$check_status" = 0; then
+        printf 'RMINSTALLER_STORAGE_FSCK check=0 repair=none verify=none\n'
+        storage_outcome=KEPT
+        return 0
+    fi
+    repair_status=0
+    e2fsck -fp "$destination" >/dev/null 2>&1 || repair_status=$?
+    case "$repair_status" in
+        0|1) ;;
+        4|5|6|7)
+            printf 'RMINSTALLER_STORAGE_FSCK check=%s repair=%s verify=none\n' "$check_status" "$repair_status"
+            exit 82
+            ;;
+        *)
+            printf 'RMINSTALLER_STORAGE_FSCK check=%s repair=%s verify=none\n' "$check_status" "$repair_status"
+            exit 86
+            ;;
+    esac
+    verify_status=0
+    e2fsck -fn "$destination" >/dev/null 2>&1 || verify_status=$?
+    printf 'RMINSTALLER_STORAGE_FSCK check=%s repair=%s verify=%s\n' "$check_status" "$repair_status" "$verify_status"
+    if test "$verify_status" != 0; then
+        if test "$(( verify_status & 4 ))" != 0; then exit 82; fi
+        exit 86
+    fi
+    sync
+    storage_outcome=REPAIRED
+}
+android_storage_main() {
+    mode="$1"
+    destination="$2"
+    size_bytes="$3"
+    label="${4:-}"
+    case "$mode" in check|replace|create) ;; *) exit 87 ;; esac
+    case "$size_bytes" in ''|*[!0-9]*) exit 87 ;; esac
+    # Only this project's userdata image is ever repaired, removed or created.
+    case "$destination" in
+        "$storage_base"/*/android-data.ext4) ;;
+        *) exit 87 ;;
+    esac
+    runtime_root="${destination%/android-data.ext4}"
+    runtime_channel="${runtime_root#"$storage_base"/}"
+    case "$runtime_channel" in ''|*[!A-Za-z0-9_-]*) exit 87 ;; esac
+    for command in dd mkfs.ext4 e2fsck stat chmod chown dirname mkdir mv rm sync grep; do
+        command -v "$command" >/dev/null 2>&1 || exit 80
+    done
+    # Do not follow a channel or parent symlink outside the reviewed directory.
+    for parent in /home/root /home/root/.local /home/root/.local/share "$storage_base" "$runtime_root"; do
+        test ! -L "$parent" || exit 87
+    done
+    partial="$destination.partial"
+    case "$mode" in
+        check)
+            if test -e "$destination" || test -L "$destination"; then
+                settle_existing_storage
+                printf 'RMINSTALLER_STORAGE_%s\n' "$storage_outcome"
+            else
+                printf 'RMINSTALLER_STORAGE_ABSENT\n'
+            fi
+            ;;
+        replace)
+            # The user made the separate irreversible choice to start with
+            # fresh storage. An attached image belongs to a running session.
+            if storage_in_use; then exit 85; fi
+            test ! -d "$destination" || exit 81
+            if test -e "$destination" || test -L "$destination" || test -e "$partial" || test -L "$partial"; then
+                rm -f "$destination" "$partial"
+                for removed in "$destination" "$partial"; do
+                    test ! -e "$removed" && test ! -L "$removed" || exit 81
+                done
+                sync
+                printf 'RMINSTALLER_STORAGE_REMOVED\n'
+            else
+                printf 'RMINSTALLER_STORAGE_ABSENT\n'
+            fi
+            ;;
+        create)
+            test -n "$label" || exit 87
+            if test -e "$destination" || test -L "$destination"; then
+                settle_existing_storage
+                printf 'RMINSTALLER_STORAGE_%s\n' "$storage_outcome"
+                return 0
+            fi
+            mkdir -p "$(dirname "$destination")"
+            rm -f "$partial"
+            cleanup_storage() {
+                status=$?
+                trap - EXIT HUP INT TERM
+                rm -f "$partial"
+                exit "$status"
+            }
+            trap cleanup_storage EXIT HUP INT TERM
+            dd if=/dev/zero of="$partial" bs=1 count=0 seek="$size_bytes" 2>/dev/null
+            mkfs.ext4 -F -L "$label" -m 0 -E lazy_itable_init=0,lazy_journal_init=0 "$partial" >/dev/null 2>&1
+            test "$(stat -c '%s' "$partial")" = "$size_bytes" || exit 83
+            chown 0:0 "$partial"
+            chmod 0600 "$partial"
+            e2fsck -fn "$partial" >/dev/null 2>&1 || exit 84
+            mv "$partial" "$destination"
+            sync
+            trap - EXIT HUP INT TERM
+            printf 'RMINSTALLER_STORAGE_CREATED\n'
+            ;;
+    esac
+}
 "#;
+
+/// The storage functions followed by their single entry point.
+fn android_storage_command(mode: &str, destination: &str, size_bytes: u64, label: &str) -> String {
+    format!(
+        "sh -c {} rm-installer {} {} {} {}",
+        shell_quote(&format!(
+            "{ANDROID_STORAGE_FUNCTIONS}\nandroid_storage_main \"$@\"\n"
+        )),
+        shell_quote(mode),
+        shell_quote(destination),
+        shell_quote(&size_bytes.to_string()),
+        shell_quote(label),
+    )
+}
 
 /// Remove only the Android runtime owned by this project. This runs only after
 /// the inactive stock root has been restored and read back. The exact prefix
@@ -1140,18 +1266,24 @@ pub fn remote_op(step: &Step, _current_slot: Slot, lpgpr_dir: &str) -> RemoteOp 
                 shell_quote(&android_slot_masks.join(" ")),
             ),
         },
+        Step::SettleExistingAndroidStorage {
+            destination,
+            size_bytes,
+            replace,
+        } => RemoteOp::Exec {
+            command: android_storage_command(
+                if *replace { "replace" } else { "check" },
+                destination,
+                *size_bytes,
+                "",
+            ),
+        },
         Step::CreateAndroidStorage {
             destination,
             size_bytes,
             label,
         } => RemoteOp::Exec {
-            command: format!(
-                "sh -c {} rm-installer {} {} {}",
-                shell_quote(CREATE_STORAGE_SCRIPT),
-                shell_quote(destination),
-                shell_quote(&size_bytes.to_string()),
-                shell_quote(label),
-            ),
+            command: android_storage_command("create", destination, *size_bytes, label),
         },
         Step::RemoveAndroidRuntime {
             runtime_root,
@@ -1249,7 +1381,7 @@ mod tests {
             ("compose-root", COMPOSE_ROOT_SCRIPT),
             ("verify-composed", VERIFY_COMPOSED_ROOT_SCRIPT),
             ("verify-installed-android", VERIFY_INSTALLED_ANDROID_SCRIPT),
-            ("create-storage", CREATE_STORAGE_SCRIPT),
+            ("android-storage", ANDROID_STORAGE_FUNCTIONS),
             ("remove-runtime", REMOVE_ANDROID_RUNTIME_SCRIPT),
             ("restore-stock-policy", RESTORE_STOCK_POLICY_SCRIPT),
         ] {
@@ -1270,7 +1402,44 @@ mod tests {
 
     #[test]
     fn storage_creation_uses_tools_present_on_reviewed_stock() {
-        assert!(CREATE_STORAGE_SCRIPT.contains("dd if=/dev/zero"));
-        assert!(!CREATE_STORAGE_SCRIPT.contains("truncate"));
+        assert!(ANDROID_STORAGE_FUNCTIONS.contains("dd if=/dev/zero"));
+        assert!(!ANDROID_STORAGE_FUNCTIONS.contains("truncate"));
+    }
+
+    #[test]
+    fn existing_storage_is_repaired_before_it_is_judged() {
+        // A read-only check first, a repair only when it fails, then the
+        // read-only check again: a sound image is never written.
+        let check = ANDROID_STORAGE_FUNCTIONS
+            .find("e2fsck -fn \"$destination\"")
+            .unwrap();
+        let repair = ANDROID_STORAGE_FUNCTIONS.find("e2fsck -fp").unwrap();
+        let verify = ANDROID_STORAGE_FUNCTIONS
+            .rfind("e2fsck -fn \"$destination\"")
+            .unwrap();
+        assert!(check < repair && repair < verify);
+        assert!(ANDROID_STORAGE_FUNCTIONS
+            .contains("storage_base=/home/root/.local/share/remarkable-android\n"));
+        assert!(ANDROID_STORAGE_FUNCTIONS.contains("if storage_in_use; then exit 85; fi"));
+        for step_mode in ["check", "replace"] {
+            let RemoteOp::Exec { command } = remote_op(
+                &Step::SettleExistingAndroidStorage {
+                    destination:
+                        "/home/root/.local/share/remarkable-android/android13/android-data.ext4"
+                            .into(),
+                    size_bytes: 8,
+                    replace: step_mode == "replace",
+                },
+                Slot::A,
+                "",
+            ) else {
+                panic!("storage settlement must be a remote command");
+            };
+            assert!(
+                command.contains(&format!("rm-installer '{step_mode}' ")),
+                "{command}"
+            );
+            assert!(RemoteOp::Exec { command }.writes_device_state());
+        }
     }
 }

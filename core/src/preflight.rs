@@ -645,7 +645,7 @@ pub fn evaluate(facts: &DeviceFacts, index: &ReleaseIndex) -> Preflight {
                 "Enough free storage",
                 if reuses_data {
                     format!(
-                        "{} GB free; the existing verified-shape Android userdata allocation will be retained.",
+                        "{} GB free; Android app data from an earlier installation will be checked, repaired if needed, and kept.",
                         facts.home_free_bytes / 1_000_000_000
                     )
                 } else {

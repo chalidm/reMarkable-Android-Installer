@@ -46,9 +46,9 @@ pub use manifest::{
     DEFAULT_RUNTIME_CHANNEL,
 };
 pub use plan::{
-    boot_android_plan, install_plan, restore_plan, uninstall_plan, update_stock_plan, Plan,
-    PlanKind, RebindRequirements, RecoveryAction, Step, INITIAL_RISK_NOTICE,
-    WRITE_RISK_ACKNOWLEDGEMENT, WRITE_RISK_NOTICE,
+    boot_android_plan, install_plan, install_plan_with, restore_plan, uninstall_plan,
+    update_stock_plan, InstallOptions, Plan, PlanKind, RebindRequirements, RecoveryAction, Step,
+    INITIAL_RISK_NOTICE, WRITE_RISK_ACKNOWLEDGEMENT, WRITE_RISK_NOTICE,
 };
 pub use preflight::{evaluate, validate_android_boot, Action, Check, Preflight, Remedy, Status};
 pub use remote::{remote_op, RemoteOp, SLOTCTL_REMOTE_PATH};

@@ -293,6 +293,16 @@
           <button class="ghost" id="pick-backup-dir">Choose backup folder…</button>
           <p class="hint" id="backup-dir-path">No backup folder chosen.</p>
         </div>
+        <div class="card warn existing-data-choice" id="existing-data-choice" hidden>
+          <h3>Android app data from an earlier installation</h3>
+          <p class="hint">This tablet still holds Android apps and data from an earlier
+            installation. They are checked, repaired if needed, and kept.</p>
+          <label class="toggle danger-choice">
+            <input type="checkbox" id="replace-android-data" />
+            <span>Start with fresh Android storage instead. Permanently deletes those Android apps and data.</span>
+          </label>
+          <p class="hint">reMarkable notebooks and documents are not affected either way.</p>
+        </div>
         <p class="hint review-requirement" id="review-requirement"></p>
         <p class="error" id="choose-error" hidden></p>
         <div class="actions">

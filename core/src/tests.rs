@@ -567,6 +567,165 @@ fn exact_existing_userdata_is_credited_but_still_leaves_headroom() {
 }
 
 #[test]
+fn leftover_userdata_is_settled_before_anything_is_downloaded_or_written() {
+    let plan = install_plan(&facts(), &release_for("3.28.0.164"));
+    assert!(matches!(plan.steps[0], Step::Rebind { .. }));
+    let Step::SettleExistingAndroidStorage {
+        destination,
+        size_bytes,
+        replace,
+    } = &plan.steps[1]
+    else {
+        panic!("leftover Android userdata must be settled directly after the first re-check")
+    };
+    assert_eq!(
+        destination,
+        "/home/root/.local/share/remarkable-android/android13/android-data.ext4"
+    );
+    assert_eq!(*size_bytes, release_for("3.28.0.164").data_bytes);
+    assert!(
+        !replace,
+        "app data is never deleted unless the user chose that"
+    );
+    // Nothing that costs time or changes a root may come first.
+    for early in [
+        plan.steps
+            .iter()
+            .position(|step| matches!(step, Step::Download { .. })),
+        plan.steps
+            .iter()
+            .position(|step| matches!(step, Step::BackupSlot { .. })),
+        plan.steps
+            .iter()
+            .position(|step| matches!(step, Step::PrepareStock { .. })),
+        plan.steps
+            .iter()
+            .position(|step| matches!(step, Step::CloneStockRoot { .. })),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        assert!(early > 1);
+    }
+    // Creation keeps its place after the runtime files, and the plan still
+    // has exactly one of each storage step.
+    let create = plan
+        .steps
+        .iter()
+        .position(|step| matches!(step, Step::CreateAndroidStorage { .. }))
+        .unwrap();
+    let assets = plan
+        .steps
+        .iter()
+        .rposition(|step| matches!(step, Step::InstallRuntimeAsset { .. }))
+        .unwrap();
+    assert!(create > assets);
+    assert_eq!(
+        plan.steps
+            .iter()
+            .filter(|step| matches!(step, Step::SettleExistingAndroidStorage { .. }))
+            .count(),
+        1
+    );
+    assert!(plan.steps[1].is_destructive());
+    assert!(crate::remote::requires_confirmation(&plan.steps[1]));
+    assert!(plan
+        .summary
+        .contains("checked, repaired if needed, and kept"));
+    assert_eq!(
+        plan,
+        crate::install_plan_with(
+            &facts(),
+            &release_for("3.28.0.164"),
+            crate::InstallOptions::default()
+        )
+    );
+}
+
+#[test]
+fn replacing_leftover_userdata_is_a_separate_explicit_choice() {
+    let release = release_for("3.28.0.164");
+    let mut tablet = facts();
+    tablet.reusable_android_data_channel = release.runtime_channel.clone();
+    tablet.reusable_android_data_bytes = release.data_bytes;
+    let keep = install_plan(&tablet, &release);
+    let replace = crate::install_plan_with(
+        &tablet,
+        &release,
+        crate::InstallOptions {
+            replace_android_data: true,
+        },
+    );
+    assert!(matches!(
+        replace.steps[1],
+        Step::SettleExistingAndroidStorage { replace: true, .. }
+    ));
+    assert_eq!(replace.steps[1].title(), "Remove existing Android app data");
+    assert_eq!(keep.steps[1].title(), "Check existing Android app data");
+    // A token shown for the keeping plan cannot confirm the deleting one.
+    assert_ne!(keep.confirmation, replace.confirmation);
+    assert!(replace.confirmation.starts_with("install-delete-app-data:"));
+    assert!(replace.summary.contains("permanently deleted"));
+
+    // The first re-check sees the tablet as inventoried; every later one
+    // expects the file to be gone and needs room for a new one.
+    let rebinds: Vec<_> = replace
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Rebind {
+                expected,
+                requirements,
+            } => Some((expected, requirements)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        rebinds[0].0.reusable_android_data_channel,
+        release.runtime_channel
+    );
+    assert_eq!(
+        rebinds[0].1.required_home_bytes,
+        release.required_home_bytes()
+    );
+    for (expected, requirements) in &rebinds[1..] {
+        assert!(expected.reusable_android_data_channel.is_empty());
+        assert_eq!(expected.reusable_android_data_bytes, 0);
+        if !requirements.prepared_stock {
+            assert_eq!(
+                requirements.required_home_bytes,
+                release.required_home_bytes()
+            );
+        }
+    }
+    // Keeping still credits the existing allocation, as before.
+    let Step::Rebind { requirements, .. } = &keep.steps[0] else {
+        panic!("an install starts with a re-check")
+    };
+    assert_eq!(
+        requirements.required_home_bytes,
+        release.required_home_bytes() - release.data_bytes
+    );
+
+    // A file reported from another channel is not the one this plan removes,
+    // so the tablet keeps reporting it and the expectation must not change.
+    let mut other_channel = tablet.clone();
+    other_channel.reusable_android_data_channel = "android13-other".into();
+    let plan = crate::install_plan_with(
+        &other_channel,
+        &release,
+        crate::InstallOptions {
+            replace_android_data: true,
+        },
+    );
+    for step in &plan.steps {
+        if let Step::Rebind { expected, .. } = step {
+            assert_eq!(expected.reusable_android_data_channel, "android13-other");
+        }
+    }
+}
+
+#[test]
 fn every_write_is_followed_by_a_read_back_check() {
     let plan = install_plan(&facts(), &release_for("3.28.0.164"));
     let seed = plan
