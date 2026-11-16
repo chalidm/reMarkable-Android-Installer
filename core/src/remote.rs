@@ -241,7 +241,7 @@ printf 'RMPREPARE_STOCK_READY\n'
 /// The inactive slot starts at failure count 2, so an unacknowledged first boot
 /// gets one attempt before firmware falls back to stock. `ack-android-boot`
 /// clears the counter only after the complete Android stack proves healthy.
-const BOOT_TRANSACTION_SCRIPT: &str = r#"set -eu
+pub const BOOT_TRANSACTION_SCRIPT: &str = r#"set -eu
 device="$1"
 root_state="$2"
 stock_slot="$3"
@@ -276,7 +276,10 @@ rollback() {
     fi
     restore_stock_userspace
 }
-trap rollback EXIT HUP INT TERM
+# A signal handler that merely returned would let the script carry on to the
+# selection after having rolled back, so an interrupted transaction ends here.
+trap rollback EXIT
+trap 'rollback; exit 48' HUP INT TERM
 test "$(sha256sum /tmp/rm-slotctl | cut -d' ' -f1)" = "$tool_hash"
 test "$(tr -d '\n' < "$root_state")" = "$stock_slot"
 test -w "$error_path"
@@ -315,10 +318,19 @@ armed=1
     fi
 ) </dev/null >/tmp/rm-installer-boot-watchdog.log 2>&1 &
 watchdog_pid=$!
-systemctl --no-block reboot
+# The restart tears this session down. From here on a termination signal means
+# the restart is under way, not that it failed, so it must no longer undo the
+# selection: rolling back now would restart the tablet into stock while
+# reporting nothing. Only a restart request that is itself refused is undone.
+# If the restart never happens, the watchdog above restores stock.
+trap '' HUP INT TERM PIPE
+if ! systemctl --no-block reboot; then
+    rollback
+    exit 47
+fi
 armed=0
-trap - EXIT HUP INT TERM
-printf 'RMINSTALLER_REBOOT_QUEUED\n'
+trap - EXIT
+printf 'RMINSTALLER_REBOOT_QUEUED\n' || :
 "#;
 
 /// Prove the inactive root is untouched stock of the reviewed baseline before
@@ -1398,6 +1410,19 @@ mod tests {
                 .unwrap();
             assert!(child.wait().unwrap().success(), "{name} did not parse");
         }
+    }
+
+    #[test]
+    fn restart_request_cannot_be_undone_by_the_session_it_ends() {
+        let script = BOOT_TRANSACTION_SCRIPT;
+        let ignore = script.find("trap '' HUP INT TERM PIPE").unwrap();
+        let request = script.find("systemctl --no-block reboot").unwrap();
+        let select = script.find("/tmp/rm-slotctl select").unwrap();
+        let queued = script.find("RMINSTALLER_REBOOT_QUEUED").unwrap();
+        assert!(select < ignore && ignore < request && request < queued);
+        // Before the selection an interrupted session still rolls back and ends.
+        assert!(script.contains("trap 'rollback; exit 48' HUP INT TERM"));
+        assert!(script[request..].contains("    rollback\n    exit 47"));
     }
 
     #[test]

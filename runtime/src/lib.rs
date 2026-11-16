@@ -9,6 +9,8 @@
 
 #[cfg(all(test, target_os = "linux"))]
 mod android_storage_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod boot_transaction_tests;
 pub mod catalog_trust;
 mod command_progress;
 pub mod device;

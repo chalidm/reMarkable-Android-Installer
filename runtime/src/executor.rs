@@ -2010,12 +2010,31 @@ impl Executor {
                             .any(|line| line == REBOOT_QUEUED_MARKER)
                     })
                     .unwrap_or(false);
-                if !marker_seen {
+                // The restart closes this connection, and it can do so before
+                // the confirming line arrives. A transaction that ended with
+                // the connection is therefore not judged by the missing line
+                // but by where the tablet comes back; only one that answered
+                // without confirming has demonstrably not restarted.
+                let connection_ended = queued.is_err();
+                if !marker_seen && !connection_ended {
                     let _ = device.clear_reboot_access().await;
                     bail!("the selector/reboot transaction did not prove reboot was queued; its rollback trap should restore stock, but selector state must be inspected before retrying");
                 }
+                if let Some(log) = &self.diagnostics {
+                    log.record(
+                        "boot_transaction_ended",
+                        serde_json::json!({
+                            "restart_confirmed": marker_seen,
+                            "connection_ended_first": connection_ended,
+                        }),
+                    );
+                }
                 reporter.running(
-                    "Restart requested; waiting for the USB connection to return".into(),
+                    if marker_seen {
+                        "Restart requested; waiting for the USB connection to return".into()
+                    } else {
+                        "The connection closed while the restart was requested; waiting to see which system starts".into()
+                    },
                     None,
                 );
                 device.disconnect().await;
@@ -2037,11 +2056,24 @@ impl Executor {
                             Ok(seen) if seen == expect_slot.as_str() => {
                                 return Ok(format!("back on slot {seen}"));
                             }
-                            Ok(seen) => bail!(
-                                "the tablet came back on slot {seen} instead of slot {}. It \
-                                 fell back to the stock system; Android did not take.",
-                                expect_slot.as_str()
-                            ),
+                            Ok(seen) => {
+                                // Stock is running and reachable: the one-time
+                                // access for the health check has no use left.
+                                let _ = device.clear_reboot_access().await;
+                                if marker_seen {
+                                    bail!(
+                                        "the tablet came back on slot {seen} instead of slot {}. It \
+                                         fell back to the stock system; Android did not take.",
+                                        expect_slot.as_str()
+                                    );
+                                }
+                                bail!(
+                                    "the restart into Android was not confirmed before the tablet \
+                                     stopped answering, and the tablet is running stock slot {seen}. \
+                                     Android slot {} was not started; nothing else was changed.",
+                                    expect_slot.as_str()
+                                );
+                            }
                             Err(_) => {}
                         }
                     }

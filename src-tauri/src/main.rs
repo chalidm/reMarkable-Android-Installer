@@ -218,6 +218,10 @@ fn operation_user_message(error: &anyhow::Error) -> String {
     if detail.contains("confirmation does not match") {
         return "The confirmation text did not match. No changes were made.".into();
     }
+    if detail.contains("the restart into Android was not confirmed") {
+        return "The tablet did not restart into Android: the connection ended before the restart was confirmed, and the reMarkable system is still running. Nothing else was changed. Check the cable and try again."
+            .into();
+    }
     // Leftover Android app data is settled before anything else is written,
     // so each of these stops with the tablet otherwise unchanged.
     if detail.contains("is damaged and could not be repaired automatically") {
