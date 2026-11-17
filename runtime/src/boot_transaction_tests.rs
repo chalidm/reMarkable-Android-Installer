@@ -72,7 +72,7 @@ fn run(interrupt_at: &str, refuse_restart: bool) -> Outcome {
     return 0
 }}
 sync() {{ :; }}
-sleep() {{ command sleep 1; }}
+sleep() {{ command sleep 3; }}
 sha256sum() {{ printf 'toolhash  %s\n' "$1"; }}
 {transaction}"#,
         log = log.display()
@@ -127,14 +127,24 @@ fn a_restart_that_never_happens_is_undone_by_the_watchdog() {
     // when the watchdog wakes: it must then restore stock on its own.
     let outcome = run("--no-block reboot", false);
     assert!(!outcome.calls().contains("slotctl restore-running"));
-    std::thread::sleep(std::time::Duration::from_millis(1800));
-    let calls = outcome.calls();
+    // Wait for the watchdog's last action rather than for a fixed time: how
+    // long its commands take depends on how busy the machine is.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let calls = loop {
+        let calls = outcome.calls();
+        if calls.contains("systemctl start xochitl.service")
+            || std::time::Instant::now() >= deadline
+        {
+            break calls;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
     assert_eq!(
         calls.matches("slotctl restore-running").count(),
         1,
         "{calls}"
     );
-    assert!(calls.contains("systemctl start xochitl.service"));
+    assert!(calls.contains("systemctl start xochitl.service"), "{calls}");
     assert_eq!(outcome.error_count(), "0");
 }
 
